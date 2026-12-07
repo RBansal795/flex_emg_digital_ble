@@ -2,16 +2,16 @@
 """Live plotter and recorder for the XIAO -> S3 -> Mac sample stream (BINARY version).
 
 HOW THE DATA GETS HERE
-    Each XIAO samples at SAMPLE_RATE samples/s and sends packets of 5 samples over BLE
-    to the ESP32-S3. The S3 wraps each packet in a binary "frame" and sends it to this
-    Mac over the serial port PORT. This program reads those frames, checks them,
-    plots them live and records every sample to a CSV file.
+    Each XIAO samples at SAMPLE_RATE samples/s (2,000) and sends packets of BATCH_SIZE
+    samples (20) over BLE to the ESP32-S3. The S3 wraps each packet in a binary "frame"
+    and sends it to this Mac over the serial port PORT. This program reads those frames,
+    checks them, plots them live and records every sample to a CSV file.
 
 FRAME FORMAT (must match S3_BLE_Binary_Client.ino)
     byte 0       0xA5        sync byte 1 } every frame starts with these two bytes
     byte 1       0x5A        sync byte 2 }
     byte 2       type        1 = samples, 2 = text message
-    byte 3       N           payload length in bytes
+    byte 3       N           payload length in bytes (so at most 255)
     bytes 4..    payload     N bytes
     last byte    checksum    (type + N + sum of payload bytes) & 0xFF
 
@@ -19,9 +19,15 @@ FRAME FORMAT (must match S3_BLE_Binary_Client.ino)
         uint8   module          which XIAO (1 or 2)
         uint32  first_counter   sample number of the first value (+1 per sample)
         uint64  t0_us           time of the first value, microseconds on that XIAO's clock
-        uint16  period_us       microseconds between values
-        uint8   count           how many values follow
-        uint16 x count          the 12-bit values
+        uint16  period_us       microseconds between values (500 at 2,000 samples/s)
+        uint8   count           how many values follow (BATCH_SIZE = 20)
+        int24 x count           the 24-bit SIGNED values, 3 bytes each, little-endian
+                                (two's complement, as the ADS1291 produces them)
+    With 20 values: 16-byte header + 60 bytes of values = 76-byte payload, 81-byte frame.
+
+    The app works out the value size from the payload length, so frames with 2-byte
+    (16-bit, e.g. the old 12-bit test) values are still read correctly while the XIAO
+    and S3 sketches are being updated.
 
     Text payload (type 2): an ASCII message from the S3 (connections, debug, and a
     once-per-second heartbeat). Printed in this terminal and shown in the plot title.
@@ -67,10 +73,14 @@ from scipy import signal
 # ---------------------------------------------------------------------------
 PORT = "/dev/cu.usbmodem5C834082531"   # the S3's serial port (hardcoded)
 BAUD = 921600                          # MUST MATCH SERIAL_BAUD in S3_BLE_Binary_Client.ino
-SAMPLE_RATE = 1000                     # samples/s per module. MUST MATCH SAMPLE_RATE_HZ on the XIAOs.
+                                       # (ignored by the S3's built-in USB, but keep them equal)
+SAMPLE_RATE = 2000                     # samples/s per module. MUST MATCH SAMPLE_RATE_HZ on the XIAOs.
                                        # Every packet carries its real rate; the app warns if they differ.
+BATCH_SIZE = 20                        # samples per packet the XIAOs are expected to send.
+                                       # The app reads any count; it only warns if this differs.
+VALUE_BITS = 24                        # resolution the XIAOs are expected to send (ADS1291 = 24-bit)
 MODULES = [1, 2]                       # module numbers to expect (XIAO 1 and XIAO 2)
-SOURCE = "ESP32-S3 hub, binary frames, XIAO test sine wave"   # written into each recording's settings
+SOURCE = "ESP32-S3 hub, binary frames, 24-bit values, 2,000 samples/s, batches of 20"
 WINDOW = SAMPLE_RATE * 5               # plot the last 5 seconds of each module
 PLOT_POINTS = 2000                     # most dots drawn per plot (more only slows the redraw)
 DISCONNECT_S = 0.2                     # no data from a module for this long = "disconnected"
@@ -90,7 +100,7 @@ LOWPASS_HZ = 500           # removes noise above the EMG band
 NOTCH_HZ = 60              # power-line hum: 60 Hz in the US, 50 Hz in Europe and Asia
 NOTCH_Q = 30               # notch sharpness: higher = narrower notch
 HARMONICS = 1              # how many hum frequencies to notch: 1 = just 60, 3 = 60, 120, 180
-# NOTE: the 5 Hz test sine wave is BELOW the 20 Hz high-pass, so with --filter it is
+# NOTE: a 5 Hz test sine wave is BELOW the 20 Hz high-pass, so with --filter it is
 # (correctly) removed and the filtered plot looks nearly flat. Use the raw view to test.
 
 
@@ -106,7 +116,7 @@ def make_filter(fs, mains=None, harmonics=None):
     mains = NOTCH_HZ if mains is None else mains
     harmonics = HARMONICS if harmonics is None else harmonics
     if LOWPASS_HZ < fs / 2:
-        # Normal case: band-pass that keeps HIGHPASS_HZ..LOWPASS_HZ
+        # Normal case: band-pass that keeps HIGHPASS_HZ..LOWPASS_HZ (needs fs above 1,000)
         band = signal.butter(4, [HIGHPASS_HZ, LOWPASS_HZ], btype="bandpass", fs=fs, output="sos")
     else:
         # A low-pass must sit below half the sample rate (the Nyquist frequency).
@@ -216,26 +226,51 @@ class FrameParser:
         return frames
 
 
+def decode_int24(data, count):
+    """count signed 24-bit little-endian values (3 bytes each) -> list of Python ints.
+
+    Each value is byte0 + byte1*256 + byte2*65536. If the top bit is set (value at or
+    above 0x800000), it is negative in two's complement, so 2**24 is subtracted:
+    0xFFFFFF -> -1, 0x800000 -> -8,388,608, 0x7FFFFF -> +8,388,607.
+    """
+    b = np.frombuffer(data, dtype=np.uint8, count=3 * count).reshape(count, 3).astype(np.int32)
+    v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+    v = np.where(v & 0x800000, v - 0x1000000, v)
+    return v.tolist()
+
+
 def unpack_samples(payload):
     """Decode a samples payload.
 
-    Returns (module, first_counter, t0_us, period_us, values), or None if the payload
-    length doesn't match its own count field.
+    Returns (module, first_counter, t0_us, period_us, values, bits), or None if the
+    payload length doesn't fit its own count field. The value size comes from the
+    length: 3 bytes per value = 24-bit signed (current format), 2 bytes = 16-bit
+    unsigned (the old 12-bit test format).
     """
     if len(payload) < SAMPLES_HEADER.size:
         return None
     module, first, t0, period, count = SAMPLES_HEADER.unpack_from(payload, 0)
-    if len(payload) != SAMPLES_HEADER.size + 2 * count:
+    value_bytes = len(payload) - SAMPLES_HEADER.size
+    if count == 0:
         return None
-    values = struct.unpack_from(f"<{count}H", payload, SAMPLES_HEADER.size)   # count x uint16
-    return module, first, t0, period, values
+    if value_bytes == 3 * count:
+        values = decode_int24(payload[SAMPLES_HEADER.size:], count)
+        bits = 24
+    elif value_bytes == 2 * count:
+        values = list(struct.unpack_from(f"<{count}H", payload, SAMPLES_HEADER.size))   # count x uint16
+        bits = 16
+    else:
+        return None
+    return module, first, t0, period, values, bits
 
 
 # ---------------------------------------------------------------------------
 # Live mode: read, check, record and plot
 # ---------------------------------------------------------------------------
-def live(use_filter=False):
+def live(use_filter=False, port=None):
     import serial   # imported here so --open works without pyserial installed
+    global PORT
+    PORT = port or PORT                  # --port overrides the hardcoded one
 
     # ----- Open the port -----
     print(f"[DEBUG] opening {PORT} at {BAUD} baud ...")                         # DEBUG
@@ -257,8 +292,10 @@ def live(use_filter=False):
     meta = {
         "source": SOURCE,
         "sample_rate_hz": SAMPLE_RATE,
+        "batch_size": BATCH_SIZE,
+        "value_bits": VALUE_BITS,
         "modules": MODULES,
-        "units": "raw 12-bit counts as sent by the XIAOs",
+        "units": f"raw {VALUE_BITS}-bit signed counts as sent by the XIAOs",
         "port": PORT,
         "baud": BAUD,
         "started": stamp,
@@ -287,7 +324,8 @@ def live(use_filter=False):
                      gap=None,           # typical time between this module's frames
                      rate_start=None,    # (counter, board time) at the start of rate measurement
                      rate_end=None,      # (counter, board time) most recently
-                     rate_warned=False)  # DEBUG: already warned about a rate mismatch?
+                     rate_warned=False,  # DEBUG: already warned about a rate mismatch?
+                     format_warned=False)  # DEBUG: already warned about batch size / bits?
              for m in MODULES}
     state = {"board_report": "",         # latest text message from the S3 (shown in the title)
              "status_lines": [],         # first 200 text messages, saved to the log file
@@ -311,7 +349,13 @@ def live(use_filter=False):
                 s["missing"] += c - last - 1
                 flag = f"gap_{c - last - 1}"      # this many samples never arrived
             elif c < last:
-                s["restarts"] += 1
+                if c >= BATCH_SIZE and last - c < 10 * BATCH_SIZE:
+                    # A small step back: an old sample arriving again (e.g. a frame sent twice),
+                    # not a reboot. Count it as a repeat and keep the stream as it is.
+                    s["repeats"] += 1
+                    s["received"] += 1
+                    return "repeat"
+                s["restarts"] += 1                # back to (near) 0: the XIAO rebooted
                 flag = "restart"
                 buf[m].clear()                    # old points don't belong to the new stream
                 s["rate_start"] = None            # measure the rate fresh
@@ -354,7 +398,7 @@ def live(use_filter=False):
                 if decoded is None:
                     state["bad_frames"] += 1
                     continue
-                m, first, t_first, period, values = decoded
+                m, first, t_first, period, values, bits = decoded
                 if m not in stats:
                     state["unknown_modules"] += len(values)
                     continue
@@ -368,6 +412,12 @@ def live(use_filter=False):
                         print(f"[DEBUG] WARNING: module {m} sends {1e6 / period:.0f} samples/s "
                               f"but SAMPLE_RATE = {SAMPLE_RATE}. Make them match.")             # DEBUG
                         s["rate_warned"] = True                                                 # DEBUG
+                    # DEBUG: check batch size and value size against the settings (warn once)
+                    if not s["format_warned"] and (len(values) != BATCH_SIZE or bits != VALUE_BITS):  # DEBUG
+                        print(f"[DEBUG] NOTE: module {m} sends {len(values)} values per packet "
+                              f"at {bits} bits; settings expect {BATCH_SIZE} at {VALUE_BITS}. "
+                              f"Data is still read correctly.")                                 # DEBUG
+                        s["format_warned"] = True                                               # DEBUG
 
                     # Connection tracking: how far apart this module's frames arrive
                     if s["connected"]:
@@ -532,10 +582,16 @@ def reopen(path, use_filter=False):
         print("This recording has no samples in it, so there is nothing to plot.")
         return
 
-    # Real sample rate per module, from the XIAO clocks
+    # Real sample rate per module, from the XIAO clocks (older recordings have no board time)
     for m in sorted({int(r["module"]) for r in rows}):
-        pts = [(int(r["counter"]), int(r["board_time_us"])) for r in rows
-               if int(r["module"]) == m and r["flag"] == "ok" and r["board_time_us"]]
+        pts = []
+        for r in rows:
+            if int(r["module"]) != m or not r.get("board_time_us"):
+                continue
+            if r["flag"] == "restart":
+                pts = []                          # measure only since the last reboot
+            if r["flag"] in ("ok", "restart") or r["flag"].startswith("gap_"):
+                pts.append((int(r["counter"]), int(r["board_time_us"])))
         if len(pts) > 1 and pts[-1][1] > pts[0][1]:
             rate = (pts[-1][0] - pts[0][0]) / ((pts[-1][1] - pts[0][1]) / 1e6)
             print(f"Module {m}: board clock says {rate:.1f} samples/s (setting: {fs})")
@@ -613,6 +669,7 @@ def reopen(path, use_filter=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--open", dest="open_path", help="reopen a saved .csv recording")
+    p.add_argument("--port", help=f"serial port (default {PORT})")
     p.add_argument("--filter", action="store_true", help="show the filtered signal (the CSV stays raw)")
     p.add_argument("--mains", type=int, default=NOTCH_HZ, help="power-line hum to notch: 60 (US) or 50")
     p.add_argument("--harmonics", type=int, default=HARMONICS, help="how many multiples of the hum to notch")
@@ -621,4 +678,4 @@ if __name__ == "__main__":
     if args.open_path:
         reopen(args.open_path, args.filter)
     else:
-        live(args.filter)
+        live(args.filter, args.port)
