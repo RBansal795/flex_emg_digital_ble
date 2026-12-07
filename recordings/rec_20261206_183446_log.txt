@@ -1,0 +1,47 @@
+Text messages from the S3 (first 200):
+S3 up 31s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 3628 | serial drops 0
+S3 up 32s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 3628 | serial drops 0
+S3 up 33s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 3801 | serial drops 0
+S3 up 34s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 3801 | serial drops 0
+S3 up 35s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 3930 | serial drops 0
+S3 up 36s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 3930 | serial drops 0
+S3 up 37s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 4013 | serial drops 0
+S3 up 38s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 4013 | serial drops 0
+S3 up 39s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 4047 | serial drops 0
+S3 up 40s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 4047 | serial drops 0
+S3 up 41s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 1 pkt/s 5 samp/s lost 0 last 4032 | serial drops 0
+S3 up 42s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 43s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 44s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 ok 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+XIAO 2 disconnected, scanning again
+S3 up 45s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 46s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 47s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 48s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 49s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 64 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+found XIAO 1 ("XIAO 1 Server" @ e8:f6:0a:15:13:ca)
+connecting to XIAO 1...
+XIAO 1 connected and streaming (MTU 517)
+S3 up 50s | XIAO 1 ok 31 pkt/s 155 samp/s lost 60 last 468 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 51s | XIAO 1 ok 21 pkt/s 105 samp/s lost 150 last 1084 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 52s | XIAO 1 ok 0 pkt/s 0 samp/s lost 0 last 1084 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 53s | XIAO 1 ok 1 pkt/s 5 samp/s lost 15 last 2299 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 54s | XIAO 1 ok 0 pkt/s 0 samp/s lost 0 last 2299 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 55s | XIAO 1 ok 1 pkt/s 5 samp/s lost 0 last 2606 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 56s | XIAO 1 ok 0 pkt/s 0 samp/s lost 0 last 2606 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 57s | XIAO 1 ok 1 pkt/s 5 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 58s | XIAO 1 ok 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+XIAO 1 disconnected, scanning again
+S3 up 59s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 60s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 61s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 62s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 63s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 64s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 65s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 66s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 67s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 68s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 69s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 70s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0
+S3 up 71s | XIAO 1 searching 0 pkt/s 0 samp/s lost 0 last 2900 | XIAO 2 searching 0 pkt/s 0 samp/s lost 0 last 4032 | serial drops 0

@@ -1,0 +1,15 @@
+{
+  "source": "ESP32-S3 hub, binary frames, XIAO test sine wave",
+  "sample_rate_hz": 1000,
+  "modules": [
+    1,
+    2
+  ],
+  "units": "raw 12-bit counts as sent by the XIAOs",
+  "port": "/dev/cu.usbmodem5C834082531",
+  "baud": 921600,
+  "started": "20261206_182909",
+  "csv_values": "raw (unfiltered)",
+  "wire_format": "binary frames: A5 5A type len payload checksum",
+  "display": "raw"
+}

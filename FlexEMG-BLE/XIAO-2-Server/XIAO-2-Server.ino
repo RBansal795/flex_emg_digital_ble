@@ -36,7 +36,7 @@
 // =====================================================================
 // Which XIAO is this?  1 or 2.  Picks the UUID and name the S3 looks for.
 // =====================================================================
-#define BOARD_ID 1
+#define BOARD_ID 2
 
 #if BOARD_ID == 1
   #define SERVICE_UUID "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
@@ -135,11 +135,11 @@ void ARDUINO_ISR_ATTR onTimer() {
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* s) override {
     deviceConnected = true;
-    Serial.println("[DEBUG] S3 connected.");      // DEBUG
+    //Serial.println("[DEBUG] S3 connected.");      // DEBUG
   }
   void onDisconnect(BLEServer* s) override {
     deviceConnected = false;
-    Serial.println("[DEBUG] S3 disconnected. Advertising again.");   // DEBUG
+    //Serial.println("[DEBUG] S3 disconnected. Advertising again.");   // DEBUG
     // advertiseOnDisconnect(true) in setup() restarts advertising automatically.
   }
 };
@@ -150,7 +150,7 @@ class ServerCallbacks : public BLEServerCallbacks {
 void setup() {
   Serial.begin(115200);
   delay(500);                                                  // DEBUG: give the USB port a moment
-  Serial.println("[DEBUG] Starting " DEVICE_NAME);             // DEBUG
+  //Serial.println("[DEBUG] Starting " DEVICE_NAME);             // DEBUG
 
   // Build the sine table once. sin() is fine here: this is not inside the interrupt.
   for (uint32_t i = 0; i < SINE_TABLE_LEN; i++) {
@@ -162,18 +162,18 @@ void setup() {
   }
 
   // DEBUG: show the settings and a few table values so you can sanity-check the wave
-  Serial.printf("[DEBUG] sample rate %u Hz, sine %u Hz, %u samples per cycle, %u samples per packet\n",
+  /*Serial.printf("[DEBUG] sample rate %u Hz, sine %u Hz, %u samples per cycle, %u samples per packet\n",
                 (unsigned)SAMPLE_RATE_HZ, (unsigned)SINE_HZ, (unsigned)SINE_TABLE_LEN,
                 (unsigned)SAMPLES_PER_NOTIFY);                                         // DEBUG
   Serial.printf("[DEBUG] sine table: [0]=%u [1/4]=%u [1/2]=%u [3/4]=%u\n",
                 sineTable[0], sineTable[SINE_TABLE_LEN / 4],
-                sineTable[SINE_TABLE_LEN / 2], sineTable[3 * SINE_TABLE_LEN / 4]);    // DEBUG
+                sineTable[SINE_TABLE_LEN / 2], sineTable[3 * SINE_TABLE_LEN / 4]);    // DEBUG*/
 
   batchQueue = xQueueCreate(QUEUE_BATCHES, sizeof(Batch));
 
   // ---- BLE setup ----
   if (!BLEDevice::init(DEVICE_NAME)) {
-    Serial.println("[DEBUG] BLE initialization FAILED");      // DEBUG
+    //Serial.println("[DEBUG] BLE initialization FAILED");      // DEBUG
     return;
   }
   BLEDevice::setMTU(517);   // allows bigger packets later; not needed for 20-byte packets
@@ -196,7 +196,7 @@ void setup() {
   pAdvertising->setMinPreferred(0x06);          // suggest a 7.5-15 ms connection interval
   pAdvertising->setMaxPreferred(0x0C);
   BLEDevice::startAdvertising();
-  Serial.println("[DEBUG] Advertising, waiting for the S3...");   // DEBUG
+  //Serial.println("[DEBUG] Advertising, waiting for the S3...");   // DEBUG
 
   // ---- Start sampling: 1 MHz timer tick, alarm every (1e6 / rate) ticks ----
   timer = timerBegin(1000000);
@@ -228,12 +228,12 @@ void loop() {
     lastReport = millis();                                                             // DEBUG
     uint32_t ov = overruns;                                                            // DEBUG
     overruns = 0;                                                                      // DEBUG
-    Serial.printf("[DEBUG] %s | sent %u packets/s (%u samples/s) | overruns %u | "
+    /*Serial.printf("[DEBUG] %s | sent %u packets/s (%u samples/s) | overruns %u | "
                   "queued %u | counter %u | last first-sample %u\n",
                   deviceConnected ? "connected" : "NOT connected",
                   (unsigned)sentThisSecond, (unsigned)(sentThisSecond * SAMPLES_PER_NOTIFY),
                   (unsigned)ov, (unsigned)uxQueueMessagesWaiting(batchQueue),
-                  (unsigned)sampleCounter, (unsigned)lastSentFirstWord);              // DEBUG
+                  (unsigned)sampleCounter, (unsigned)lastSentFirstWord);        */      // DEBUG
     sentThisSecond = 0;                                                                // DEBUG
   }                                                                                    // DEBUG
 }
