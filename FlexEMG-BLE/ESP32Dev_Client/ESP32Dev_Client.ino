@@ -3,7 +3,7 @@
 
   WHAT IT DOES
     1. Finds both XIAOs over BLE (by their service UUIDs) and stays connected to both.
-    2. Receives their 20-byte packets (5 samples each, see XIAO_BLE_Sine_Server.ino).
+    2. Receives their 70-byte packets (20 x 24-bit samples each, see XIAO_BLE_Sine_Server.ino).
     3. Wraps each packet in a small BINARY "frame" and sends it to the Mac over the
        serial port. emg_app.py reads those frames.
     4. Also sends TEXT frames: connection messages, debug messages, and a once-per-second
@@ -17,13 +17,14 @@
     bytes 4..    payload     N bytes (see below)
     last byte    checksum    (type + N + every payload byte) & 0xFF
 
-  SAMPLES PAYLOAD (type 1), little-endian, 16 + 2*count bytes:
+  SAMPLES PAYLOAD (type 1), little-endian, 16 + 3*count bytes:
     uint8   module         1 or 2
     uint32  first_counter  sample number of the first value
     uint64  t0_us          time of the first value, microseconds on that XIAO's clock
-    uint16  period_us      microseconds between values (1000 = 1000 samples/s)
-    uint8   count          number of values (5)
-    uint16 x count         the 12-bit values
+    uint16  period_us      microseconds between values (500 = 2000 samples/s)
+    uint8   count          number of values (20)
+    uint24 x count         the 24-bit values, 3 bytes each, lowest byte first
+                           (copied unchanged from the XIAO packet)
 
   TEXT PAYLOAD (type 2): plain ASCII, no line ending.
 
@@ -77,7 +78,9 @@ static const uint8_t FRAME_TEXT    = 2;
 
 // XIAO packet layout (must match XIAO_BLE_Sine_Server.ino)
 static const size_t XIAO_HEADER_BYTES = 10;   // counter(4) + time(4) + period(2)
-static const size_t MAX_SAMPLES_PER_PACKET = (255 - 16) / 2;   // what fits in one frame
+static const size_t BYTES_PER_SAMPLE  = 3;    // uint24
+static const size_t MAX_SAMPLES_PER_PACKET = (255 - 16) / BYTES_PER_SAMPLE;   // what fits in one frame (79)
+static const uint16_t MIN_MTU = 3 + 10 + 20 * 3;   // 73: smallest MTU that carries a 70-byte packet
 
 // =====================================================================
 // One entry per XIAO
@@ -101,7 +104,7 @@ struct Peer {
 
   // Per-second statistics for the heartbeat (also guarded by ringMux)
   uint32_t packets = 0, samples = 0, lost = 0, badPackets = 0;
-  uint16_t lastValue = 0;
+  uint32_t lastValue = 0;   // last 24-bit sample (DEBUG / heartbeat)
   bool loggedFirstPacket = false;        // DEBUG: describe the first packet once
 
   Peer(const char* l, uint8_t m, const char* uuid) : label(l), module(m), serviceUUID(uuid) {}
@@ -202,14 +205,17 @@ static void put64(uint8_t* p, uint64_t v) { memcpy(p, &v, 8); }
 static void handlePacket(int idx, const uint8_t* data, size_t len) {
   Peer& p = peers[idx];
 
-  // A valid packet is a 10-byte header plus at least one 2-byte sample.
-  size_t count = (len >= XIAO_HEADER_BYTES) ? (len - XIAO_HEADER_BYTES) / 2 : 0;
-  if (len < XIAO_HEADER_BYTES + 2 || (len - XIAO_HEADER_BYTES) % 2 != 0 ||
+  // A valid packet is a 10-byte header plus at least one 3-byte sample.
+  // A 20-byte packet here means the MTU stayed at the default and the XIAO's
+  // 70-byte packets are being cut short.
+  size_t count = (len >= XIAO_HEADER_BYTES) ? (len - XIAO_HEADER_BYTES) / BYTES_PER_SAMPLE : 0;
+  if (len < XIAO_HEADER_BYTES + BYTES_PER_SAMPLE ||
+      (len - XIAO_HEADER_BYTES) % BYTES_PER_SAMPLE != 0 ||
       count > MAX_SAMPLES_PER_PACKET) {
     portENTER_CRITICAL(&ringMux);
     p.badPackets++;
     portEXIT_CRITICAL(&ringMux);
-    sendText("[DEBUG] %s sent a %u-byte packet, expected 10 + 2*n bytes. Wrong XIAO sketch?",
+    sendText("[DEBUG] %s sent a %u-byte packet, expected 10 + 3*n (70). Wrong sketch or MTU too small?",
              p.label, (unsigned)len);   // DEBUG
     return;
   }
@@ -222,7 +228,7 @@ static void handlePacket(int idx, const uint8_t* data, size_t len) {
   memcpy(&period, data + 8, 2);
 
   // Build the samples payload for the app.
-  uint8_t payload[16 + 2 * MAX_SAMPLES_PER_PACKET];
+  uint8_t payload[16 + BYTES_PER_SAMPLE * MAX_SAMPLES_PER_PACKET];
   bool describeFirst = false;   // DEBUG
 
   portENTER_CRITICAL(&ringMux);
@@ -246,12 +252,15 @@ static void handlePacket(int idx, const uint8_t* data, size_t len) {
   put16(payload + 13, period);
   payload[15] = (uint8_t)count;
   for (size_t i = 0; i < count; i++) {
-    uint16_t w;
-    memcpy(&w, data + XIAO_HEADER_BYTES + 2 * i, 2);
-    put16(payload + 16 + 2 * i, w & 0x0FFF);   // keep only the 12 data bits
-    p.lastValue = w & 0x0FFF;
+    // Copy the 3 bytes unchanged (still lowest byte first).
+    const uint8_t* src = data + XIAO_HEADER_BYTES + BYTES_PER_SAMPLE * i;
+    uint8_t* dst = payload + 16 + BYTES_PER_SAMPLE * i;
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    p.lastValue = src[0] | (src[1] << 8) | ((uint32_t)src[2] << 16);
   }
-  pushFrameLocked(FRAME_SAMPLES, payload, (uint8_t)(16 + 2 * count));
+  pushFrameLocked(FRAME_SAMPLES, payload, (uint8_t)(16 + BYTES_PER_SAMPLE * count));
 
   p.packets++;
   p.samples += count;
@@ -263,12 +272,12 @@ static void handlePacket(int idx, const uint8_t* data, size_t len) {
 
   // DEBUG: describe the very first packet from each XIAO, so you can check the layout.
   if (describeFirst) {                                                                     // DEBUG
-    uint16_t w0;                                                                           // DEBUG
-    memcpy(&w0, data + XIAO_HEADER_BYTES, 2);                                              // DEBUG
+    const uint8_t* s0 = data + XIAO_HEADER_BYTES;                                          // DEBUG
+    uint32_t w0 = s0[0] | (s0[1] << 8) | ((uint32_t)s0[2] << 16);                          // DEBUG
     sendText("[DEBUG] first packet from %s: %u bytes, counter %" PRIu32 ", time %" PRIu32
              " us, period %u us (= %u samples/s), %u values, first value %u",
              p.label, (unsigned)len, first, t0, (unsigned)period,
-             period ? (unsigned)(1000000UL / period) : 0, (unsigned)count, (unsigned)w0); // DEBUG
+             period ? (unsigned)(1000000UL / period) : 0, (unsigned)count, (unsigned)w0);  // DEBUG
   }                                                                                        // DEBUG
 }
 
@@ -342,7 +351,11 @@ static bool connectPeer(int i) {
     sendText("connection to %s FAILED, will retry", p.label);
     return false;
   }
-  p.client->setMTU(517);   // not required: 20-byte packets fit the default size
+  p.client->setMTU(517);   // REQUIRED: the XIAO's 70-byte packets need an MTU of at least 73
+  if (p.client->getMTU() < MIN_MTU) {
+    sendText("%s WARNING: MTU is only %u (need >= %u). Packets will be cut short and rejected.",
+             p.label, (unsigned)p.client->getMTU(), (unsigned)MIN_MTU);
+  }
 
   BLERemoteService* svc = p.client->getService(p.serviceUUID);
   if (svc == nullptr) {
@@ -381,7 +394,7 @@ static void sendHeartbeat() {
 
   // Copy and reset the counters under the lock.
   uint32_t pk[NUM_PEERS], sa[NUM_PEERS], lo[NUM_PEERS], bad[NUM_PEERS];
-  uint16_t last[NUM_PEERS];
+  uint32_t last[NUM_PEERS];
   uint32_t drops;
   portENTER_CRITICAL(&ringMux);
   for (int i = 0; i < NUM_PEERS; i++) {
@@ -402,9 +415,9 @@ static void sendHeartbeat() {
     const char* state = peers[i].failed ? "WRONG SKETCH"
                       : peers[i].connected ? "ok" : "searching";
     used += snprintf(line + used, sizeof(line) - used,
-                     " | %s %s %.0f pkt/s %.0f samp/s lost %u last %u",
+                     " | %s %s %.0f pkt/s %.0f samp/s lost %u last %lu",
                      peers[i].label, state, pk[i] / secs, sa[i] / secs,
-                     (unsigned)lo[i], (unsigned)last[i]);
+                     (unsigned)lo[i], (unsigned long)last[i]);
     if (bad[i]) {                                                                 // DEBUG
       used += snprintf(line + used, sizeof(line) - used, " bad %u", (unsigned)bad[i]);   // DEBUG
     }                                                                             // DEBUG
